@@ -48,10 +48,11 @@ number-headings/
 | 跳过最高标题级别 | 关 | 不为一级标题编号，编号从二级标题开始。 |
 | 起始标题级别 | 1 | 开始编号的标题级别（1–6）。 |
 | 最大标题级别 | 6 | 编号到的最大标题级别（1–6）；更深的标题保持不变。 |
-| 起始编号值 | 空 | 第一个编号级别的起始值（例如 `2`、`C` 或 `IV`）。 |
-| 一级标题样式 | `1` | `1` 为数字，`A` 为大写字母，`I` 为罗马数字。 |
+| 起始编号值 | 空 | 第一个编号级别的起始值（例如 `2`、`C`、`IV` 或 `三`）。 |
+| 一级标题样式 | `1` | `1` 为数字，`A` 为大写字母，`I` 为罗马数字，`一` 为中文数字（`一`、`二`、`三`……）。 |
 | 一级以下标题样式 | `1` | 用于更深层级的编号样式，取值同上。 |
-| 分隔符样式 | 无 | 编号与标题文字之间的符号：无、`:`、` :`、`.`、` .`、`-`、` -`、`—`、` —`、`)` 或 ` )`。 |
+| 一级标题分隔符样式 | 无 | 一级标题编号与标题文字之间的符号：无、`:`、` :`、`.`、` .`、`-`、` -`、`—`、` —`、`、`、`)` 或 ` )`。 |
+| 一级以下标题分隔符样式 | 无 | 用于更深层级的编号分隔符，取值同上。 |
 | 自动编号 | 关 | 打开、切换或编辑文档时自动为其标题编号。 |
 | 目录锚点 | 空 | 标记目录插入位置的标题后缀，例如 `^toc`。 |
 | 跳过标题锚点 | 空 | 带此后缀的标题不会被编号，例如 `^skipped`。 |
@@ -78,18 +79,20 @@ number headings: first-level 1, start-at 2, max 6, 1.1, auto, contents ^toc, ski
 | `auto` | 为本文档开启自动编号。 |
 | `first-level N` | 从第 `N` 级标题开始编号（1–6）。 |
 | `max N` | 最多编号到第 `N` 级标题（1–6）。 |
-| `start-at X` | 第一个编号级别从 `X` 开始（数字、单个大写字母或罗马数字）。 |
+| `start-at X` | 第一个编号级别从 `X` 开始（数字、单个大写字母、罗马数字或中文数字）。 |
 | `contents ^toc` | 在原始标题以 `^toc` 结尾的标题下方插入/更新目录。 |
 | `skip ^skipped` | 原始标题以 `^skipped` 结尾的标题不编号。 |
+| `separator-level-1 S` | 第一个编号级别的分隔符，两个分隔符不同时使用。 |
+| `separator-level-other S` | 一级以下编号级别的分隔符，两个分隔符不同时使用。 |
 | 格式部分 | 用 `.` 连接的样式描述，可选 `_.` 前缀，最后可带分隔符。 |
 
 ### 格式部分
 
-格式部分用来描述编号样式和分隔符，例如 `1.1`、`A.1`、`_.A.1`、`1.1:`、`A.1-`、`I.A —`、`_.A.1:`。
+格式部分用来描述编号样式和分隔符，例如 `1.1`、`A.1`、`_.A.1`、`1.1:`、`A.1-`、`I.A —`、`一.1、`、`_.A.1:`。
 
-- 第一个样式描述用于第一个编号级别，第二个用于更深的级别。可选样式为 `1`（数字）、`A`（大写字母）、`I`（罗马数字）。
+- 第一个样式描述用于第一个编号级别，第二个用于更深的级别。可选样式为 `1`（数字）、`A`（大写字母）、`I`（罗马数字）、`一`（中文数字）。
 - 开头的 `_.` 表示跳过最高标题级别（`skipTopLevel`），第一个样式从二级标题开始生效。例如 `_.A.1` 会保持 `# 一级标题` 不变，`## 二级标题` 编号为 `A`，`### 三级标题` 编号为 `A.1`。
-- 末尾可选分隔符：`:`、`.`、`-`、`—`、`)`，或前面加空格的 ` :`、` .`、` -`、` —`、` )`。不加表示没有分隔符。例如 `1.1:` 会生成 `## 1.1: 标题`。
+- 末尾可选分隔符：`:`、`.`、`-`、`—`、`)`、`、`，或前面加空格的 ` :`、` .`、` -`、` —`、` )`。不加表示没有分隔符。写在格式部分末尾的分隔符会同时用于一级和一级以下标题；需要两级使用不同分隔符时，在格式部分后面加 `separator-level-1` 和 `separator-level-other` 部分。例如 `number headings: 一.1, separator-level-1 、, separator-level-other :` 会生成 `# 一、 标题` 和 `## 一.1: 小标题`（插件始终在分隔符后放一个空格）。
 
 插件写回 front matter 时，会按固定顺序生成逗号分隔的规范值；当 YAML 需要时会用单引号包裹（例如值以 `:` 结尾时）。
 
@@ -101,8 +104,10 @@ number headings: first-level 1, start-at 2, max 6, 1.1, auto, contents ^toc, ski
 | --- | --- |
 | `number-headings-skip-top-level` / `header-numbering-skip-top-level` | 布尔值 |
 | `number-headings-max-level` / `header-numbering-max-level` | 数字 1–6 |
-| `number-headings-style-level-1` / `header-numbering-style-level-1` | `1`、`A` 或 `I` |
-| `number-headings-style-level-other` / `header-numbering-style-level-other` | `1`、`A` 或 `I` |
+| `number-headings-style-level-1` / `header-numbering-style-level-1` | `1`、`A`、`I` 或 `一` |
+| `number-headings-style-level-other` / `header-numbering-style-level-other` | `1`、`A`、`I` 或 `一` |
+| `number-headings-separator-level-1` / `header-numbering-separator-level-1` | 分隔符字符串 |
+| `number-headings-separator-level-other` / `header-numbering-separator-level-other` | 分隔符字符串 |
 | `number-headings-auto` / `header-numbering-auto` | 布尔值 |
 
 ## 目录行为

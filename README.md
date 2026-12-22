@@ -48,10 +48,11 @@ Settings are configured in **Settings → Plugins → Number Headings**. They ar
 | Skip top heading level | off | Do not number level-1 headings; numbering starts from level 2. |
 | First heading level | 1 | First heading level to number (1–6). |
 | Maximum heading level | 6 | Last heading level to number (1–6). Headings above this level are left unchanged. |
-| Start numbering at | empty | First number/letter/Roman numeral for the first numbered level (for example `2`, `C`, or `IV`). |
-| Style for level 1 headings | `1` | `1` for numbers, `A` for capital letters, `I` for Roman numerals. |
+| Start numbering at | empty | First number, letter, Roman numeral, or Chinese numeral for the first numbered level (for example `2`, `C`, `IV`, or `三`). |
+| Style for level 1 headings | `1` | `1` for numbers, `A` for capital letters, `I` for Roman numerals, `一` for Chinese numerals (`一`, `二`, `三`, ...). |
 | Style for lower level headings (below level 1) | `1` | Same styles as above, used for deeper levels. |
-| Separator style | none | Symbol between the number and heading text: none, `:`, ` :`, `.`, ` .`, `-`, ` -`, `—`, ` —`, `)`, or ` )`. |
+| Separator style for level 1 headings | none | Symbol between a level 1 heading number and its text: none, `:`, ` :`, `.`, ` .`, `-`, ` -`, `—`, ` —`, `、`, `)`, or ` )`. |
+| Separator style for lower level headings (below level 1) | none | Same symbols as above, used for deeper levels. |
 | Automatic numbering | off | Automatically number documents when they are opened, switched to, or edited. |
 | Table of Contents anchor | empty | Heading suffix that marks where a table of contents is inserted, for example `^toc`. |
 | Skip headings anchor | empty | Heading suffix for headings that should not be numbered, for example `^skipped`. |
@@ -78,18 +79,20 @@ Parts are separated by commas and may appear in any order:
 | `auto` | Enable automatic numbering for this document. |
 | `first-level N` | Start numbering at heading level `N` (1–6). |
 | `max N` | Number only heading levels up to `N` (1–6). |
-| `start-at X` | Start the first numbered level at `X` (number, single capital letter, or Roman numeral). |
+| `start-at X` | Start the first numbered level at `X` (number, single capital letter, Roman numeral, or Chinese numeral). |
 | `contents ^toc` | Insert/update a table of contents below the heading whose raw title ends with `^toc`. |
 | `skip ^skipped` | Do not number headings whose raw title ends with `^skipped`. |
+| `separator-level-1 S` | Separator for the first numbered level. Used when the two separators differ. |
+| `separator-level-other S` | Separator for lower numbered levels. Used when the two separators differ. |
 | Format part | Style descriptors joined with `.`, optionally prefixed with `_.`, and optionally followed by a separator. |
 
 ### Format part
 
-A format part describes the numbering styles and separator, for example `1.1`, `A.1`, `_.A.1`, `1.1:`, `A.1-`, `I.A —`, or `_.A.1:`.
+A format part describes the numbering styles and separator, for example `1.1`, `A.1`, `_.A.1`, `1.1:`, `A.1-`, `I.A —`, `一.1、`, or `_.A.1:`.
 
-- The first style descriptor applies to the first numbered level; the second applies to lower levels. Valid styles are `1` (numbers), `A` (capital letters), and `I` (Roman numerals).
+- The first style descriptor applies to the first numbered level; the second applies to lower levels. Valid styles are `1` (numbers), `A` (capital letters), `I` (Roman numerals), and `一` (Chinese numerals).
 - A leading `_.` skips the top heading level (`skipTopLevel`), so the first style descriptor applies from level 2 onward. For example `_.A.1` leaves `# Top` untouched, numbers `## Headings` with `A`, and `### Subheadings` with `A.1`.
-- An optional trailing separator can be `:`, `.`, `-`, `—`, `)`, or one of these preceded by a space (` :`, ` .`, ` -`, ` —`, ` )`). Leaving it off means no separator. The heading becomes `## 1.1: Title` for `1.1:`, for example.
+- An optional trailing separator can be `:`, `.`, `-`, `—`, `)`, `、`, or one of the spaced forms (` :`, ` .`, ` -`, ` —`, ` )`). Leaving it off means no separator. A trailing separator applies to both levels; to use different separators for level 1 and lower levels, set them with `separator-level-1` and `separator-level-other` parts after the format part. For example `number headings: 一.1, separator-level-1 、, separator-level-other :` produces `# 一、 Title` and `## 一.1: Subtitle` (the plugin always places one space after the separator).
 
 When the plugin saves front matter, it writes a canonical comma-separated value and single-quotes it when YAML requires it (for example a value ending in `:`).
 
@@ -101,8 +104,10 @@ When the `number headings` key is absent, these legacy keys are still read. Each
 | --- | --- |
 | `number-headings-skip-top-level` / `header-numbering-skip-top-level` | boolean |
 | `number-headings-max-level` / `header-numbering-max-level` | number 1–6 |
-| `number-headings-style-level-1` / `header-numbering-style-level-1` | `1`, `A`, or `I` |
-| `number-headings-style-level-other` / `header-numbering-style-level-other` | `1`, `A`, or `I` |
+| `number-headings-style-level-1` / `header-numbering-style-level-1` | `1`, `A`, `I`, or `一` |
+| `number-headings-style-level-other` / `header-numbering-style-level-other` | `1`, `A`, `I`, or `一` |
+| `number-headings-separator-level-1` / `header-numbering-separator-level-1` | separator string |
+| `number-headings-separator-level-other` / `header-numbering-separator-level-other` | separator string |
 | `number-headings-auto` / `header-numbering-auto` | boolean |
 
 ## Table of contents behavior

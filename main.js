@@ -8,7 +8,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   styleLevel1: "1",
   styleLevelOther: "1",
   auto: false,
-  separator: "",
+  separatorLevel1: "",
+  separatorLevelOther: "",
   contents: "",
   skipHeadings: "",
   startAt: "",
@@ -27,6 +28,7 @@ const SEPARATORS = Object.freeze([
   " —",
   ")",
   " )",
+  "、",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -34,7 +36,7 @@ const SEPARATORS = Object.freeze([
 // ---------------------------------------------------------------------------
 
 function isValidNumberingStyleString(s) {
-  return s === "1" || s === "A" || s === "I";
+  return s === "1" || s === "A" || s === "I" || s === "一";
 }
 
 function isValidArabicNumberingValueString(s) {
@@ -49,12 +51,19 @@ function isValidRomanNumberingValueString(s) {
   return /^[0IVXLCDM]+$/.test(s);
 }
 
+function isValidChineseNumberingValueString(s) {
+  if (typeof s !== "string" || s.length === 0) return false;
+  const value = parseChineseNumeral(s);
+  return Number.isInteger(value) && value > 0 && chineseNumeral(value) === s;
+}
+
 function isValidNumberingValueString(s) {
   return (
     s === "" ||
     isValidArabicNumberingValueString(s) ||
     isValidAlphabetNumberingValueString(s) ||
-    isValidRomanNumberingValueString(s)
+    isValidRomanNumberingValueString(s) ||
+    isValidChineseNumberingValueString(s)
   );
 }
 
@@ -93,6 +102,11 @@ function normalizeSettings(raw) {
     isValidNumberingStyleString(src[key]) ? src[key] : DEFAULT_SETTINGS[key];
   const blockId = (key) =>
     isValidBlockIdSetting(src[key]) ? src[key] : DEFAULT_SETTINGS[key];
+  const separator = (key) => {
+    if (isValidSeparator(src[key])) return src[key];
+    if (isValidSeparator(src.separator)) return src.separator;
+    return DEFAULT_SETTINGS[key];
+  };
   return {
     skipTopLevel: bool("skipTopLevel"),
     firstLevel: level("firstLevel"),
@@ -100,9 +114,8 @@ function normalizeSettings(raw) {
     styleLevel1: style("styleLevel1"),
     styleLevelOther: style("styleLevelOther"),
     auto: bool("auto"),
-    separator: isValidSeparator(src.separator)
-      ? src.separator
-      : DEFAULT_SETTINGS.separator,
+    separatorLevel1: separator("separatorLevel1"),
+    separatorLevelOther: separator("separatorLevelOther"),
     contents: blockId("contents"),
     skipHeadings: blockId("skipHeadings"),
     startAt:
@@ -168,6 +181,86 @@ function deromanize(str) {
 }
 
 // ---------------------------------------------------------------------------
+// Chinese numerals (local implementation, no npm dependency)
+// ---------------------------------------------------------------------------
+
+const CHINESE_DIGITS = "零一二三四五六七八九";
+const CHINESE_DIGIT_VALUES = Object.freeze({
+  零: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+});
+const CHINESE_UNIT_VALUES = Object.freeze({
+  十: 10,
+  百: 100,
+  千: 1000,
+});
+
+function chineseNumeral(num) {
+  let n = Math.trunc(Number(num));
+  if (!Number.isFinite(n) || n < 0) return "";
+  if (n === 0) return "零";
+  if (n >= 10000) {
+    const high = Math.floor(n / 10000);
+    const low = n % 10000;
+    const highText = chineseNumeral(high);
+    if (low === 0) return highText + "万";
+    const pad = low < 1000 ? "零" : "";
+    return highText + "万" + pad + chineseNumeral(low);
+  }
+  const digits = String(n).split("").map(Number);
+  const units = ["", "十", "百", "千"];
+  let out = "";
+  let zeroPending = false;
+  for (let i = 0; i < digits.length; i++) {
+    const digit = digits[i];
+    const unit = units[digits.length - 1 - i];
+    if (digit === 0) {
+      if (out.length > 0) zeroPending = true;
+      continue;
+    }
+    if (zeroPending) {
+      out += "零";
+      zeroPending = false;
+    }
+    out += CHINESE_DIGITS[digit] + unit;
+  }
+  return out.startsWith("一十") ? out.slice(1) : out;
+}
+
+function parseChineseNumeral(str) {
+  const s = String(str);
+  if (!/^[零一二三四五六七八九十百千万]+$/.test(s)) return NaN;
+  let total = 0;
+  let section = 0;
+  let number = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "万") {
+      section = (section + number) * 10000;
+      total += section;
+      section = 0;
+      number = 0;
+    } else if (CHINESE_UNIT_VALUES[ch]) {
+      const unit = CHINESE_UNIT_VALUES[ch];
+      if (number === 0) number = 1;
+      section += number * unit;
+      number = 0;
+    } else {
+      number = CHINESE_DIGIT_VALUES[ch];
+    }
+  }
+  return total + section + number;
+}
+
+// ---------------------------------------------------------------------------
 // Numbering tokens (ported from numberingTokens.ts)
 // ---------------------------------------------------------------------------
 
@@ -179,6 +272,8 @@ function zerothNumberingTokenInStyle(style) {
       return { style: "A", value: "Z" };
     case "I":
       return { style: "I", value: "0" };
+    case "一":
+      return { style: "一", value: 0 };
     default:
       return { style: "1", value: 0 };
   }
@@ -192,6 +287,8 @@ function firstNumberingTokenInStyle(style) {
       return { style: "A", value: "A" };
     case "I":
       return { style: "I", value: "I" };
+    case "一":
+      return { style: "一", value: 1 };
     default:
       return { style: "1", value: 1 };
   }
@@ -210,6 +307,8 @@ function nextNumberingToken(t) {
     case "I":
       if (t.value === "0") return { style: "I", value: "I" };
       return { style: "I", value: romanize(deromanize(t.value) + 1) };
+    case "一":
+      return { style: "一", value: t.value + 1 };
     default:
       return { style: "1", value: 0 };
   }
@@ -228,6 +327,8 @@ function previousNumberingToken(t) {
     case "I":
       if (t.value === "I") return { style: "I", value: "0" };
       return { style: "I", value: romanize(deromanize(t.value) - 1) };
+    case "一":
+      return { style: "一", value: t.value - 1 };
     default:
       return { style: "1", value: 0 };
   }
@@ -241,6 +342,8 @@ function printableNumberingToken(t) {
       return t.value;
     case "I":
       return t.value;
+    case "一":
+      return chineseNumeral(t.value);
     default:
       return "";
   }
@@ -287,6 +390,15 @@ function startAtOrZerothInStyle(startAtSettingString, style) {
         value: startAtSettingString,
       };
       break;
+    case "一":
+      if (!isValidChineseNumberingValueString(startAtSettingString)) {
+        return zerothNumberingTokenInStyle(style);
+      }
+      firstNumberingTokenFromSetting = {
+        style: "一",
+        value: parseChineseNumeral(startAtSettingString),
+      };
+      break;
     default:
       return zerothNumberingTokenInStyle("1");
   }
@@ -302,20 +414,24 @@ function createSupportFlagsFromSettings(styleLevel1, styleLevelOther) {
   return {
     alphabet: styleLevel1 === "A" || styleLevelOther === "A",
     roman: styleLevel1 === "I" || styleLevelOther === "I",
+    chinese: styleLevel1 === "一" || styleLevelOther === "一",
   };
 }
 
 function getRegexForHeaderString(flags) {
-  if (flags.alphabet && flags.roman) {
-    return /^\s{0,4}#+( )?([0-9]+\.|[A-Z]\.|[IVXLCDM]+\.)*([0-9]+|[A-Z]|[IVXLCDM]+)?( )?[)—:.-]?( )+/g;
-  } else if (!flags.alphabet && flags.roman) {
-    return /^\s{0,4}#+( )?([0-9]+\.|[IVXLCDM]+\.)*([0-9]+|[IVXLCDM]+)?( )?[)—:.-]?( )+/g;
-  } else if (flags.alphabet && !flags.roman) {
-    return /^\s{0,4}#+( )?([0-9]+\.|[A-Z]\.)*([0-9]+|[A-Z])?( )?[)—:.-]?( )+/g;
-  } else if (!flags.alphabet && !flags.roman) {
-    return /^\s{0,4}#+( )?([0-9]+\.)*([0-9]+)?( )?[)—:.-]?( )+/g;
-  }
-  throw new Error("Unexpected combination of support flags");
+  const tokens = ["[0-9]+"];
+  if (flags && flags.alphabet) tokens.push("[A-Z]");
+  if (flags && flags.roman) tokens.push("[IVXLCDM]+");
+  if (flags && flags.chinese) tokens.push("[一二三四五六七八九十百千万零]+");
+  const token = "(?:" + tokens.join("|") + ")";
+  return new RegExp(
+    "^\\s{0,4}#+( )?(" +
+      token +
+      "\\.)*" +
+      token +
+      "?( )?[)—:.、-]?( )+",
+    "g"
+  );
 }
 
 function findRangeInHeaderString(lineText, lineNumber, flags) {
@@ -339,15 +455,18 @@ function updateSettingsFromFrontMatterFormatPart(part, settings) {
   let partWithoutSeparator = part;
   const potentialTwoCharSeparator = part.slice(-2);
   if (isValidSeparator(potentialTwoCharSeparator)) {
-    settings.separator = potentialTwoCharSeparator;
+    settings.separatorLevel1 = potentialTwoCharSeparator;
+    settings.separatorLevelOther = potentialTwoCharSeparator;
     partWithoutSeparator = part.slice(0, -2);
   } else {
     const potentialOneCharSeparator = part.slice(-1);
     if (isValidSeparator(potentialOneCharSeparator)) {
-      settings.separator = potentialOneCharSeparator;
+      settings.separatorLevel1 = potentialOneCharSeparator;
+      settings.separatorLevelOther = potentialOneCharSeparator;
       partWithoutSeparator = part.slice(0, -1);
     } else {
-      settings.separator = "";
+      settings.separatorLevel1 = "";
+      settings.separatorLevelOther = "";
     }
   }
 
@@ -544,6 +663,8 @@ function parseCompactFrontMatterSettings(fm) {
   const entryString = String(entry);
   const parts = entryString.split(",");
   let settings = { ...DEFAULT_SETTINGS };
+  let explicitSeparatorLevel1;
+  let explicitSeparatorLevelOther;
 
   for (let i = 0; i < parts.length; i++) {
     const trimmedPart = parts[i].trim();
@@ -578,12 +699,24 @@ function parseCompactFrontMatterSettings(fm) {
       if (isValidBlockIdSetting(skipHeadingBlockIdName)) {
         settings.skipHeadings = skipHeadingBlockIdName;
       }
+    } else if (trimmedPart.startsWith("separator-level-1 ")) {
+      const value = trimmedPart.substring("separator-level-1 ".length);
+      if (isValidSeparator(value)) explicitSeparatorLevel1 = value;
+    } else if (trimmedPart.startsWith("separator-level-other ")) {
+      const value = trimmedPart.substring("separator-level-other ".length);
+      if (isValidSeparator(value)) explicitSeparatorLevelOther = value;
     } else {
       settings = updateSettingsFromFrontMatterFormatPart(
         trimmedPart,
         settings
       );
     }
+  }
+  if (explicitSeparatorLevel1 !== undefined) {
+    settings.separatorLevel1 = explicitSeparatorLevel1;
+  }
+  if (explicitSeparatorLevelOther !== undefined) {
+    settings.separatorLevelOther = explicitSeparatorLevelOther;
   }
   return settings;
 }
@@ -623,6 +756,20 @@ function getFrontMatterSettingsOrAlternative(frontmatter, alternativeSettings) {
       ? styleLevelOtherEntry
       : alternativeSettings.styleLevelOther;
 
+    const separatorLevel1Entry =
+      frontmatter["number-headings-separator-level-1"] ??
+      frontmatter["header-numbering-separator-level-1"];
+    const separatorLevel1 = isValidSeparator(separatorLevel1Entry)
+      ? separatorLevel1Entry
+      : alternativeSettings.separatorLevel1;
+
+    const separatorLevelOtherEntry =
+      frontmatter["number-headings-separator-level-other"] ??
+      frontmatter["header-numbering-separator-level-other"];
+    const separatorLevelOther = isValidSeparator(separatorLevelOtherEntry)
+      ? separatorLevelOtherEntry
+      : alternativeSettings.separatorLevelOther;
+
     const autoEntry =
       frontmatter["number-headings-auto"] ??
       frontmatter["header-numbering-auto"];
@@ -634,6 +781,8 @@ function getFrontMatterSettingsOrAlternative(frontmatter, alternativeSettings) {
       maxLevel,
       styleLevel1,
       styleLevelOther,
+      separatorLevel1,
+      separatorLevelOther,
       auto,
     };
   }
@@ -651,30 +800,35 @@ function resolveSettings(text, alternativeSettings) {
 function settingsToCompactFrontMatterValue(settings) {
   if (settings.off) return "off";
 
-  const autoPart = settings.auto ? "auto, " : "";
-  const firstLevelPart = `first-level ${settings.firstLevel}, `;
-  const maxPart = `max ${settings.maxLevel}, `;
-  const contentsPart =
-    settings.contents && settings.contents.length > 0
-      ? `contents ${settings.contents}, `
-      : "";
-  const skipHeadingsPart =
-    settings.skipHeadings && settings.skipHeadings.length > 0
-      ? `skip ${settings.skipHeadings}, `
-      : "";
+  const parts = [];
+  if (settings.auto) parts.push("auto");
+  parts.push(`first-level ${settings.firstLevel}`);
+  parts.push(`max ${settings.maxLevel}`);
+  if (settings.contents && settings.contents.length > 0) {
+    parts.push(`contents ${settings.contents}`);
+  }
+  if (settings.skipHeadings && settings.skipHeadings.length > 0) {
+    parts.push(`skip ${settings.skipHeadings}`);
+  }
+  if (settings.startAt !== "") {
+    parts.push(`start-at ${settings.startAt}`);
+  }
   const skipTopLevelString = settings.skipTopLevel ? "_." : "";
-  const stylePart = `${skipTopLevelString}${settings.styleLevel1}.${settings.styleLevelOther}${settings.separator}`;
-  const startAtPart =
-    settings.startAt !== "" ? `start-at ${settings.startAt}, ` : "";
-  return (
-    autoPart +
-    firstLevelPart +
-    maxPart +
-    contentsPart +
-    skipHeadingsPart +
-    startAtPart +
-    stylePart
-  );
+  const styleBase = `${skipTopLevelString}${settings.styleLevel1}.${settings.styleLevelOther}`;
+  const separatorLevel1 = settings.separatorLevel1;
+  const separatorLevelOther = settings.separatorLevelOther;
+  if (separatorLevel1 === separatorLevelOther) {
+    parts.push(styleBase + separatorLevel1);
+  } else {
+    parts.push(styleBase);
+    if (separatorLevel1 !== "") {
+      parts.push(`separator-level-1 ${separatorLevel1}`);
+    }
+    if (separatorLevelOther !== "") {
+      parts.push(`separator-level-other ${separatorLevelOther}`);
+    }
+  }
+  return parts.join(", ");
 }
 
 // ---------------------------------------------------------------------------
@@ -949,11 +1103,15 @@ function planNumbering(doc, headings, settings) {
       if (hashString !== undefined && prefixRange !== undefined) {
         editable = true;
         const prefixLen = prefixRange.to.ch;
+        const separator =
+          numberingStack.length === 1
+            ? settings.separatorLevel1
+            : settings.separatorLevelOther;
         const markerLen = getHeadingMarkerLength(lineText);
         const prefixEnd = Math.max(prefixLen, markerLen);
         const previousNumbering = lineText.slice(markerLen, prefixEnd);
         const newNumbering =
-          prefixString.slice(1) + settings.separator + " ";
+          prefixString.slice(1) + separator + " ";
         if (previousNumbering !== newNumbering) {
           numberingChanges.push({
             from: info.line.start + markerLen,
@@ -964,7 +1122,7 @@ function planNumbering(doc, headings, settings) {
         const title = stripOldNumberingPrefix(cleanText, lineText, prefixLen);
         numberedText = (
           prefixString +
-          settings.separator +
+          separator +
           " " +
           title
         ).trim();
@@ -1057,7 +1215,7 @@ function planNumbering(doc, headings, settings) {
 
 function planRemoveNumbering(doc, headings) {
   const list = Array.isArray(headings) ? headings : [];
-  const flags = { alphabet: true, roman: true };
+  const flags = { alphabet: true, roman: true, chinese: true };
   const changes = [];
 
   for (let i = 0; i < list.length; i++) {
@@ -1150,8 +1308,10 @@ module.exports = {
     let debouncedCheck = null;
 
     let globalSettings = normalizeSettings(null);
+    let storedSettings = null;
     try {
-      globalSettings = normalizeSettings(await ctx.settings.get());
+      storedSettings = await ctx.settings.get();
+      globalSettings = normalizeSettings(storedSettings);
     } catch (error) {
       console.warn("[number-headings] Failed to load settings:", error);
     }
@@ -1342,8 +1502,30 @@ module.exports = {
           String(settings.styleLevelOther),
         ],
         [
-          t("dialog.row.separator", "Separator", "分隔符"),
-          displayOr(settings.separator, "dialog.noneValue", "(none)", "（无）"),
+          t(
+            "dialog.row.separatorLevel1",
+            "Separator style for level 1 headings",
+            "一级标题分隔符样式"
+          ),
+          displayOr(
+            settings.separatorLevel1,
+            "dialog.noneValue",
+            "(none)",
+            "（无）"
+          ),
+        ],
+        [
+          t(
+            "dialog.row.separatorLevelOther",
+            "Separator style for lower level headings (below level 1)",
+            "一级以下标题分隔符样式"
+          ),
+          displayOr(
+            settings.separatorLevelOther,
+            "dialog.noneValue",
+            "(none)",
+            "（无）"
+          ),
         ],
         [
           t(
@@ -1488,15 +1670,11 @@ module.exports = {
 
     // Settings schema -------------------------------------------------------
 
-    const styleOptions1 = [
+    const styleOptions = [
       ["1", t("settings.style.numeric", "1 (Numbers)", "1（数字）")],
       ["A", t("settings.style.alphabet", "A (Letters)", "A（字母）")],
       ["I", t("settings.style.roman", "I (Roman numerals)", "I（罗马数字）")],
-    ];
-    const styleOptionsOther = [
-      ["1", t("settings.style.numeric", "1 (Numbers)", "1（数字）")],
-      ["A", t("settings.style.alphabet", "A (Letters)", "A（字母）")],
-      ["I", t("settings.style.roman", "I (Roman numerals)", "I（罗马数字）")],
+      ["一", t("settings.style.chinese", "一 (Chinese numerals)", "一（中文数字）")],
     ];
     const separatorOptions = [
       ["", t("settings.separator.none", "None (1.1 Title)", "无分隔符（1.1 标题）")],
@@ -1508,6 +1686,7 @@ module.exports = {
       [" -", t("settings.separator.spaceDash", "Space + dash (1.1 - Title)", "空格 + 短横线（1.1 - 标题）")],
       ["—", t("settings.separator.emdash", "Em dash (1.1— Title)", "破折号（1.1— 标题）")],
       [" —", t("settings.separator.spaceEmdash", "Space + em dash (1.1 — Title)", "空格 + 破折号（1.1 — 标题）")],
+      ["、", t("settings.separator.dunhao", "Ideographic comma (1.1、 Title)", "顿号（1.1、 标题）")],
       [")", t("settings.separator.paren", "Right parenthesis (1.1) Title)", "右括号（1.1) 标题）")],
       [" )", t("settings.separator.spaceParen", "Space + right parenthesis (1.1 ) Title)", "空格 + 右括号（1.1 ) 标题）")],
     ];
@@ -1565,10 +1744,10 @@ module.exports = {
         label: t("settings.startAt.label", "Start numbering at", "起始编号值"),
         help: t(
           "settings.startAt.help",
-          "Start numbering the first heading level from this value. For example 1, A, or I.",
-          "起始标题级别的编号从这个值开始，例如 1、A 或 I。"
+          "Start numbering the first heading level from this value. For example 1, A, I, or 一.",
+          "起始标题级别的编号从这个值开始，例如 1、A、I 或 一。"
         ),
-        placeholder: t("settings.startAt.placeholder", "1 / A / I", "1 / A / I"),
+        placeholder: t("settings.startAt.placeholder", "1 / A / I / 一", "1 / A / I / 一"),
         value: DEFAULT_SETTINGS.startAt,
       },
       {
@@ -1582,10 +1761,10 @@ module.exports = {
         ),
         help: t(
           "settings.styleLevel1.help",
-          "Numbering style for level 1 headings: 1 for numbers, A for capital letters, I for Roman numerals.",
-          "一级标题的编号样式：1 为数字，A 为大写字母，I 为罗马数字。"
+          "Numbering style for level 1 headings: 1 for numbers, A for capital letters, I for Roman numerals, 一 for Chinese numerals.",
+          "一级标题的编号样式：1 为数字，A 为大写字母，I 为罗马数字，一 为中文数字。"
         ),
-        options: styleOptions1,
+        options: styleOptions,
         value: DEFAULT_SETTINGS.styleLevel1,
       },
       {
@@ -1602,21 +1781,42 @@ module.exports = {
           "Numbering style for headings below level 1.",
           "一级以下标题的编号样式。"
         ),
-        options: styleOptionsOther,
+        options: styleOptions,
         value: DEFAULT_SETTINGS.styleLevelOther,
       },
       {
-        key: "separator",
+        key: "separatorLevel1",
         type: "select",
         group: groupStyle,
-        label: t("settings.separator.label", "Separator style", "分隔符样式"),
+        label: t(
+          "settings.separatorLevel1.label",
+          "Separator style for level 1 headings",
+          "一级标题分隔符样式"
+        ),
         help: t(
-          "settings.separator.help",
-          "Text placed between the heading number and the heading text.",
-          "放在标题编号与标题文字之间的分隔符。"
+          "settings.separatorLevel1.help",
+          "Text placed between a level 1 heading number and its text.",
+          "放在一级标题编号与标题文字之间的分隔符。"
         ),
         options: separatorOptions,
-        value: DEFAULT_SETTINGS.separator,
+        value: DEFAULT_SETTINGS.separatorLevel1,
+      },
+      {
+        key: "separatorLevelOther",
+        type: "select",
+        group: groupStyle,
+        label: t(
+          "settings.separatorLevelOther.label",
+          "Separator style for lower level headings (below level 1)",
+          "一级以下标题分隔符样式"
+        ),
+        help: t(
+          "settings.separatorLevelOther.help",
+          "Text placed between a lower-level heading number and its text.",
+          "放在一级以下标题编号与标题文字之间的分隔符。"
+        ),
+        options: separatorOptions,
+        value: DEFAULT_SETTINGS.separatorLevelOther,
       },
       {
         key: "auto",
@@ -1665,6 +1865,28 @@ module.exports = {
         value: DEFAULT_SETTINGS.skipHeadings,
       },
     ]);
+
+    if (
+      storedSettings &&
+      typeof ctx.settings.set === "function" &&
+      isValidSeparator(storedSettings.separator) &&
+      storedSettings.separator !== ""
+    ) {
+      const patch = {};
+      if (!isValidSeparator(storedSettings.separatorLevel1)) {
+        patch.separatorLevel1 = storedSettings.separator;
+      }
+      if (!isValidSeparator(storedSettings.separatorLevelOther)) {
+        patch.separatorLevelOther = storedSettings.separator;
+      }
+      if (Object.keys(patch).length > 0) {
+        try {
+          await ctx.settings.set(patch);
+        } catch (error) {
+          console.warn("[number-headings] Failed to migrate separator setting:", error);
+        }
+      }
+    }
 
     if (typeof ctx.settings.onChange === "function") {
       ctx.settings.onChange(async () => {
