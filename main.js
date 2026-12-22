@@ -1382,7 +1382,13 @@ module.exports = {
         const text = ctx.active.text();
         const settings = resolveSettings(text, globalSettings);
         if (settings.off || !settings.auto) return;
-        const headings = ctx.active.headings() || [];
+        // Skip headings with no title yet (e.g. a freshly typed "# "): numbering
+        // them in Morz would leave the caret before the inserted number, so the
+        // following typed title would land in front of it.
+        const headings = (ctx.active.headings() || []).filter(
+          (heading) =>
+            String(heading.text == null ? "" : heading.text).trim() !== ""
+        );
         if (headings.length === 0) return;
         const doc = indexText(text);
         const changes = planNumbering(doc, headings, settings);
