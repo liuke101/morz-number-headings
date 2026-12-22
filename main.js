@@ -349,11 +349,45 @@ function printableNumberingToken(t) {
   }
 }
 
-function makeNumberingString(numberingStack) {
+function numberingTokenOrdinal(t) {
+  switch (t.style) {
+    case "1":
+      return t.value;
+    case "A":
+      return t.value === "" ? 0 : t.value.charCodeAt(0) - 64;
+    case "I":
+      return deromanize(t.value);
+    case "一":
+      return t.value;
+    default:
+      return 0;
+  }
+}
+
+function printableNumberInStyle(n, style) {
+  switch (style) {
+    case "1":
+      return String(n);
+    case "A": {
+      const index = (((Math.trunc(n) - 1) % 26) + 26) % 26;
+      return String.fromCharCode(65 + index);
+    }
+    case "I":
+      return n > 0 ? romanize(n) : "0";
+    case "一":
+      return chineseNumeral(n);
+    default:
+      return String(n);
+  }
+}
+
+function makeNumberingString(numberingStack, style) {
   let numberingString = "";
   for (let i = 0; i < numberingStack.length; i++) {
     numberingString += i === 0 ? " " : ".";
-    numberingString += printableNumberingToken(numberingStack[i]);
+    numberingString += style
+      ? printableNumberInStyle(numberingTokenOrdinal(numberingStack[i]), style)
+      : printableNumberingToken(numberingStack[i]);
   }
   return numberingString;
 }
@@ -1089,7 +1123,11 @@ function planNumbering(doc, headings, settings) {
       continue;
     }
 
-    const prefixString = makeNumberingString(numberingStack);
+    const isTopLevel = numberingStack.length === 1;
+    const numberingStyle = isTopLevel
+      ? settings.styleLevel1
+      : settings.styleLevelOther;
+    const prefixString = makeNumberingString(numberingStack, numberingStyle);
     let editable = false;
     let numberedText = cleanText;
 
@@ -1103,10 +1141,9 @@ function planNumbering(doc, headings, settings) {
       if (hashString !== undefined && prefixRange !== undefined) {
         editable = true;
         const prefixLen = prefixRange.to.ch;
-        const separator =
-          numberingStack.length === 1
-            ? settings.separatorLevel1
-            : settings.separatorLevelOther;
+        const separator = isTopLevel
+          ? settings.separatorLevel1
+          : settings.separatorLevelOther;
         const markerLen = getHeadingMarkerLength(lineText);
         const prefixEnd = Math.max(prefixLen, markerLen);
         const previousNumbering = lineText.slice(markerLen, prefixEnd);
