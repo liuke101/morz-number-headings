@@ -12,6 +12,7 @@
   "category": "editing",
   "author": "liuke101",
   "sdk": 1,
+  "main": "main.js",
   "minAppVersion": "0.3.21",
   "permissions": [
     "workspace",
