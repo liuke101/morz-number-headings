@@ -768,6 +768,7 @@ function setFrontMatterKeyInText(text, key, value) {
 // ---------------------------------------------------------------------------
 
 const ATX_HEADING_RE = /^ {0,3}(?:>\s*)*(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+const HEADING_MARKER_RE = /^(?:[ \t]*>[ \t]?)*[ \t]*#{1,6}[ \t]+/;
 
 function lineIndexAtOffset(doc, offset) {
   const lines = doc.lines;
@@ -805,6 +806,11 @@ function makeHeadingHashString(lineText) {
     return undefined;
   }
   return matches[0].trimLeft();
+}
+
+function getHeadingMarkerLength(lineText) {
+  const match = HEADING_MARKER_RE.exec(lineText);
+  return match ? match[0].length : 0;
 }
 
 function cleanHeadingTextForToc(htext) {
@@ -943,14 +949,16 @@ function planNumbering(doc, headings, settings) {
       if (hashString !== undefined && prefixRange !== undefined) {
         editable = true;
         const prefixLen = prefixRange.to.ch;
-        const newPrefix =
-          hashString + prefixString + settings.separator + " ";
-        const previousText = lineText.slice(0, prefixLen);
-        if (previousText !== newPrefix) {
+        const markerLen = getHeadingMarkerLength(lineText);
+        const prefixEnd = Math.max(prefixLen, markerLen);
+        const previousNumbering = lineText.slice(markerLen, prefixEnd);
+        const newNumbering =
+          prefixString.slice(1) + settings.separator + " ";
+        if (previousNumbering !== newNumbering) {
           numberingChanges.push({
-            from: info.line.start,
-            to: info.line.start + prefixLen,
-            insert: newPrefix,
+            from: info.line.start + markerLen,
+            to: info.line.start + prefixEnd,
+            insert: newNumbering,
           });
         }
         const title = stripOldNumberingPrefix(cleanText, lineText, prefixLen);
@@ -1061,13 +1069,13 @@ function planRemoveNumbering(doc, headings) {
     const prefixRange = findRangeInHeaderString(lineText, info.lineIndex, flags);
     if (prefixRange === undefined) continue;
     const prefixLen = prefixRange.to.ch;
-    const newPrefix = hashString + " ";
-    const previousText = lineText.slice(0, prefixLen);
-    if (previousText !== newPrefix) {
+    const markerLen = getHeadingMarkerLength(lineText);
+    const prefixEnd = Math.max(prefixLen, markerLen);
+    if (lineText.slice(markerLen, prefixEnd).length > 0) {
       changes.push({
-        from: info.line.start,
-        to: info.line.start + prefixLen,
-        insert: newPrefix,
+        from: info.line.start + markerLen,
+        to: info.line.start + prefixEnd,
+        insert: "",
       });
     }
   }
