@@ -4,7 +4,7 @@
   "nameI18n": {
     "zh": "标题编号"
   },
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Automatically number or re-number headings in a document with outline-style numbers and a table of contents.",
   "descriptionI18n": {
     "zh": "自动为文档中的标题编号或重新编号，生成大纲式编号并插入目录。"
@@ -20,5 +20,6 @@
     "vault:read",
     "vault:write",
     "settings"
-  ]
+  ],
+  "icon": "icon.svg"
 }

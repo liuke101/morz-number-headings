@@ -1,0 +1,33 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Number Headings</title>
+  <defs>
+    <linearGradient id="paper" x1="18" y1="8" x2="112" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FBF5E7"/>
+      <stop offset="0.55" stop-color="#F4EBD5"/>
+      <stop offset="1" stop-color="#EADCC0"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(40 26) rotate(52) scale(86)">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="clip">
+      <rect x="4" y="4" width="120" height="120" rx="30"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#paper)"/>
+  <g clip-path="url(#clip)">
+    <rect x="4" y="4" width="120" height="120" fill="url(#light)"/>
+    <path d="M12 98C28 92 40 100 56 95C72 90 88 97 116 88" stroke="#C9B58C" stroke-opacity="0.22" stroke-width="1.4"/>
+    <path d="M20 24C32 20 40 26 52 21C60 18 68 21 76 17" stroke="#C9B58C" stroke-opacity="0.18" stroke-width="1.2"/>
+    <path d="M88 104C96 100 104 103 114 99" stroke="#C9B58C" stroke-opacity="0.2" stroke-width="1.2"/>
+    <circle cx="28" cy="82" r="1.4" fill="#B8A37A" fill-opacity="0.28"/>
+    <circle cx="102" cy="28" r="1.2" fill="#B8A37A" fill-opacity="0.25"/>
+  </g>
+  <rect x="5" y="5" width="118" height="118" rx="29" stroke="#D6C5A2" stroke-opacity="0.9" stroke-width="2"/>
+  <text x="22" y="58" fill="#2F2A24" font-family="'KaiTi', 'STKaiti', 'KaiTi_GB2312', 'Noto Serif SC', 'Songti SC', 'SimSun', Georgia, serif" font-size="42" font-weight="700" letter-spacing="-1">一<tspan fill="#B4472D">、</tspan></text>
+  <rect x="76" y="33" width="30" height="14" rx="7" fill="#2F2A24" fill-opacity="0.9"/>
+  <text x="38" y="79" fill="#4E453A" fill-opacity="0.9" font-family="Georgia, 'Times New Roman', serif" font-size="21" font-weight="700" letter-spacing="-0.5">1.1</text>
+  <rect x="86" y="64" width="20" height="10" rx="5" fill="#4E453A" fill-opacity="0.48"/>
+  <text x="38" y="101" fill="#4E453A" fill-opacity="0.68" font-family="Georgia, 'Times New Roman', serif" font-size="21" font-weight="700" letter-spacing="-0.5">1.2</text>
+  <rect x="86" y="86" width="14" height="10" rx="5" fill="#4E453A" fill-opacity="0.34"/>
+</svg>
