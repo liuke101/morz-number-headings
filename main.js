@@ -391,6 +391,37 @@ function printableNumberInStyle(n, style) {
   }
 }
 
+const SEPARATOR_OPTION_DEFS = Object.freeze([
+  ["", "settings.separator.none", "None ({n} Title)", "无分隔符（{n} 标题）"],
+  [":", "settings.separator.colon", "Colon ({n}: Title)", "冒号（{n}: 标题）"],
+  [" :", "settings.separator.spaceColon", "Space + colon ({n} : Title)", "空格 + 冒号（{n} : 标题）"],
+  [".", "settings.separator.dot", "Dot ({n}. Title)", "点（{n}. 标题）"],
+  [" .", "settings.separator.spaceDot", "Space + dot ({n} . Title)", "空格 + 点（{n} . 标题）"],
+  ["-", "settings.separator.dash", "Dash ({n}- Title)", "短横线（{n}- 标题）"],
+  [" -", "settings.separator.spaceDash", "Space + dash ({n} - Title)", "空格 + 短横线（{n} - 标题）"],
+  ["—", "settings.separator.emdash", "Em dash ({n}— Title)", "破折号（{n}— 标题）"],
+  [" —", "settings.separator.spaceEmdash", "Space + em dash ({n} — Title)", "空格 + 破折号（{n} — 标题）"],
+  ["、", "settings.separator.dunhao", "Ideographic comma ({n}、 Title)", "顿号（{n}、 标题）"],
+  [")", "settings.separator.paren", "Right parenthesis ({n}) Title)", "右括号（{n}) 标题）"],
+  [" )", "settings.separator.spaceParen", "Space + right parenthesis ({n} ) Title)", "空格 + 右括号（{n} ) 标题）"],
+]);
+
+function separatorExampleLevel1(style) {
+  return printableNumberInStyle(1, style);
+}
+
+function separatorExampleOther(style) {
+  const token = printableNumberInStyle(1, style);
+  return token + "." + token;
+}
+
+function buildSeparatorOptions(t, example) {
+  return SEPARATOR_OPTION_DEFS.map((def) => [
+    def[0],
+    t(def[1], def[2], def[3]).replace("{n}", example),
+  ]);
+}
+
 function makeNumberingString(numberingStack, style) {
   let numberingString = "";
   for (let i = 0; i < numberingStack.length; i++) {
@@ -1435,20 +1466,14 @@ module.exports = {
       ["I", t("settings.style.roman", "I (Roman numerals)", "I（罗马数字）")],
       ["一", t("settings.style.chinese", "一 (Chinese numerals)", "一（中文数字）")],
     ];
-    const separatorOptions = [
-      ["", t("settings.separator.none", "None (1.1 Title)", "无分隔符（1.1 标题）")],
-      [":", t("settings.separator.colon", "Colon (1.1: Title)", "冒号（1.1: 标题）")],
-      [" :", t("settings.separator.spaceColon", "Space + colon (1.1 : Title)", "空格 + 冒号（1.1 : 标题）")],
-      [".", t("settings.separator.dot", "Dot (1.1. Title)", "点（1.1. 标题）")],
-      [" .", t("settings.separator.spaceDot", "Space + dot (1.1 . Title)", "空格 + 点（1.1 . 标题）")],
-      ["-", t("settings.separator.dash", "Dash (1.1- Title)", "短横线（1.1- 标题）")],
-      [" -", t("settings.separator.spaceDash", "Space + dash (1.1 - Title)", "空格 + 短横线（1.1 - 标题）")],
-      ["—", t("settings.separator.emdash", "Em dash (1.1— Title)", "破折号（1.1— 标题）")],
-      [" —", t("settings.separator.spaceEmdash", "Space + em dash (1.1 — Title)", "空格 + 破折号（1.1 — 标题）")],
-      ["、", t("settings.separator.dunhao", "Ideographic comma (1.1、 Title)", "顿号（1.1、 标题）")],
-      [")", t("settings.separator.paren", "Right parenthesis (1.1) Title)", "右括号（1.1) 标题）")],
-      [" )", t("settings.separator.spaceParen", "Space + right parenthesis (1.1 ) Title)", "空格 + 右括号（1.1 ) 标题）")],
-    ];
+
+    function separatorOptionsLevel1(style) {
+      return buildSeparatorOptions(t, separatorExampleLevel1(style));
+    }
+
+    function separatorOptionsOther(style) {
+      return buildSeparatorOptions(t, separatorExampleOther(style));
+    }
 
     const dialogFields = [
       {
@@ -1515,7 +1540,6 @@ module.exports = {
       {
         key: "separatorLevel1",
         kind: "select",
-        options: separatorOptions,
         label: t(
           "dialog.row.separatorLevel1",
           "Separator style for level 1 headings",
@@ -1525,7 +1549,6 @@ module.exports = {
       {
         key: "separatorLevelOther",
         kind: "select",
-        options: separatorOptions,
         label: t(
           "dialog.row.separatorLevelOther",
           "Separator style for lower level headings (below level 1)",
@@ -1554,7 +1577,18 @@ module.exports = {
       },
     ];
 
-    function createDialogControl(field, value) {
+    function applySelectOptions(control, options, selectedValue) {
+      while (control.firstChild) control.removeChild(control.firstChild);
+      for (let i = 0; i < options.length; i++) {
+        const option = document.createElement("option");
+        option.value = options[i][0];
+        option.textContent = options[i][1];
+        control.append(option);
+      }
+      control.value = selectedValue == null ? "" : String(selectedValue);
+    }
+
+    function createDialogControl(field, value, optionsOverride) {
       let control;
       if (field.kind === "checkbox") {
         control = document.createElement("input");
@@ -1564,14 +1598,7 @@ module.exports = {
       } else if (field.kind === "select") {
         control = document.createElement("select");
         control.className = "nh-dialog-control";
-        const options = field.options || [];
-        for (let i = 0; i < options.length; i++) {
-          const option = document.createElement("option");
-          option.value = options[i][0];
-          option.textContent = options[i][1];
-          control.append(option);
-        }
-        control.value = value == null ? "" : String(value);
+        applySelectOptions(control, optionsOverride || field.options || [], value);
       } else {
         control = document.createElement("input");
         control.type = field.kind === "number" ? "number" : "text";
@@ -1876,12 +1903,41 @@ module.exports = {
         const label = document.createElement("span");
         label.className = "nh-dialog-row-label";
         label.textContent = field.label;
-        const control = createDialogControl(field, settings[field.key]);
+        let options = null;
+        if (field.key === "separatorLevel1") {
+          options = separatorOptionsLevel1(settings.styleLevel1);
+        } else if (field.key === "separatorLevelOther") {
+          options = separatorOptionsOther(settings.styleLevelOther);
+        }
+        const control = createDialogControl(field, settings[field.key], options);
         dialogControls[field.key] = control;
         row.append(label, control);
         summary.append(row);
       }
       content.append(summary);
+
+      const bindSeparatorOptions = (styleKey, separatorKey, buildOptions) => {
+        const styleControl = dialogControls[styleKey];
+        const separatorControl = dialogControls[separatorKey];
+        if (!styleControl || !separatorControl) return;
+        styleControl.addEventListener("change", () => {
+          applySelectOptions(
+            separatorControl,
+            buildOptions(styleControl.value),
+            separatorControl.value
+          );
+        });
+      };
+      bindSeparatorOptions(
+        "styleLevel1",
+        "separatorLevel1",
+        separatorOptionsLevel1
+      );
+      bindSeparatorOptions(
+        "styleLevelOther",
+        "separatorLevelOther",
+        separatorOptionsOther
+      );
 
       const question = document.createElement("div");
       question.className = "nh-dialog-question";
@@ -2006,7 +2062,7 @@ module.exports = {
     const groupAuto = t("settings.group.auto", "Automatic numbering", "自动编号");
     const groupAnchors = t("settings.group.anchors", "Anchors", "锚点");
 
-    ctx.settings.defineSchema([
+    const settingsSchema = [
       {
         key: "skipTopLevel",
         type: "boolean",
@@ -2108,7 +2164,6 @@ module.exports = {
           "Text placed between a level 1 heading number and its text.",
           "放在一级标题编号与标题文字之间的分隔符。"
         ),
-        options: separatorOptions,
         value: DEFAULT_SETTINGS.separatorLevel1,
       },
       {
@@ -2125,7 +2180,6 @@ module.exports = {
           "Text placed between a lower-level heading number and its text.",
           "放在一级以下标题编号与标题文字之间的分隔符。"
         ),
-        options: separatorOptions,
         value: DEFAULT_SETTINGS.separatorLevelOther,
       },
       {
@@ -2174,7 +2228,27 @@ module.exports = {
         placeholder: "^skipped",
         value: DEFAULT_SETTINGS.skipHeadings,
       },
-    ]);
+    ];
+
+    function buildSettingsSchema() {
+      return settingsSchema.map((entry) => {
+        if (entry.key === "separatorLevel1") {
+          return {
+            ...entry,
+            options: separatorOptionsLevel1(globalSettings.styleLevel1),
+          };
+        }
+        if (entry.key === "separatorLevelOther") {
+          return {
+            ...entry,
+            options: separatorOptionsOther(globalSettings.styleLevelOther),
+          };
+        }
+        return entry;
+      });
+    }
+
+    ctx.settings.defineSchema(buildSettingsSchema());
 
     if (
       storedSettings &&
@@ -2201,7 +2275,15 @@ module.exports = {
     if (typeof ctx.settings.onChange === "function") {
       ctx.settings.onChange(async () => {
         try {
+          const previousStyleLevel1 = globalSettings.styleLevel1;
+          const previousStyleLevelOther = globalSettings.styleLevelOther;
           globalSettings = normalizeSettings(await ctx.settings.get());
+          if (
+            globalSettings.styleLevel1 !== previousStyleLevel1 ||
+            globalSettings.styleLevelOther !== previousStyleLevelOther
+          ) {
+            ctx.settings.defineSchema(buildSettingsSchema());
+          }
           scheduleAutoCheck();
         } catch (error) {
           console.warn("[number-headings] Failed to reload settings:", error);
