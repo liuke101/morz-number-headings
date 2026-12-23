@@ -2,10 +2,6 @@
 
 在 Morz 文档中自动为标题编号或重新编号，生成大纲式编号（例如 `1.1.2`），可选插入目录，并可按需保持自动编号。
 
-本插件由 liuke101 移植为 Morz 原生 SDK 版本，重写自 Kevin Albrecht 的 Obsidian 插件 **Number Headings**。
-
-已在 `app.morz.app` 0.3.21 上测试通过（需要 Morz 0.3.21+，以使用 `ctx.vault.process`）。
-
 ## 安装
 
 插件是一个包含两个文件的文件夹：
