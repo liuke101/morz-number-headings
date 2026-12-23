@@ -1265,11 +1265,11 @@ function planNumbering(doc, headings, settings, prefixSettings) {
         } else {
           if (trimmedLineText.startsWith("-")) {
             foundList = true;
-          } else if (trimmedLineText.startsWith("#")) {
+          } else if (trimmedLineText.trim() === "") {
+            continue;
+          } else {
             endingLine = startingLine;
             break;
-          } else {
-            continue;
           }
         }
       }
@@ -1330,6 +1330,12 @@ let cleanupFns = [];
 
 function hasOpenDocument(ctx) {
   try {
+    if (ctx.tabs && typeof ctx.tabs.active === "function") {
+      const activeTab = ctx.tabs.active();
+      if (activeTab !== undefined) {
+        return activeTab !== null;
+      }
+    }
     const cursor = ctx.active.cursor();
     return cursor !== null && cursor !== undefined;
   } catch (error) {
