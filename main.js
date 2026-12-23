@@ -2410,129 +2410,143 @@ module.exports = {
 
     // Commands --------------------------------------------------------------
 
-    ctx.ui.command({
-      id: "number-headings-with-options",
-      name: t(
-        "command.numberWithOptions",
-        "Number all headings in document (and show options)",
-        "为文档全部标题编号（并显示选项）"
-      ),
-      run: () => runNumbering(true),
-    });
-
-    ctx.ui.command({
-      id: "number-headings",
-      name: t(
-        "command.number",
-        "Number all headings in document",
-        "为文档全部标题编号"
-      ),
-      run: () => runNumbering(false),
-    });
-
-    ctx.ui.command({
-      id: "remove-number-headings",
-      name: t(
-        "command.remove",
-        "Remove numbering from all headings in document",
-        "移除文档中所有标题的编号"
-      ),
-      run: async () => {
-        try {
-          if (!hasOpenDocument(ctx)) {
-            ctx.ui.notice(
-              t(
-                "notice.noDocument",
-                "Open a Markdown document first.",
-                "请先打开一个 Markdown 文档。"
-              ),
-              { kind: "error" }
-            );
-            return;
-          }
-          if (isReadOnlyDocument(ctx)) {
-            ctx.ui.notice(
-              t(
-                "notice.readOnly",
-                "This document is read-only; numbering cannot be changed.",
-                "本文档为只读，无法修改标题编号。"
-              ),
-              { kind: "error" }
-            );
-            return;
-          }
-          const text = ctx.active.text();
-          const headings = ctx.active.headings() || [];
-          const doc = indexText(text);
-          const changes = planRemoveNumbering(doc, headings);
-          if (changes.length > 0) await applyChangesGuarded(changes);
-        } catch (error) {
-          reportError(ctx, t, error);
-        }
-      },
-    });
-
-    ctx.ui.command({
-      id: "save-settings-to-front-matter",
-      name: t(
-        "command.saveSettings",
-        "Save settings to front matter",
-        "将设置保存到 front matter"
-      ),
-      run: async () => {
-        try {
-          if (!hasOpenDocument(ctx)) {
-            ctx.ui.notice(
-              t(
-                "notice.noDocument",
-                "Open a Markdown document first.",
-                "请先打开一个 Markdown 文档。"
-              ),
-              { kind: "error" }
-            );
-            return;
-          }
-          if (isReadOnlyDocument(ctx)) {
-            ctx.ui.notice(
-              t(
-                "notice.readOnly",
-                "This document is read-only; numbering cannot be changed.",
-                "本文档为只读，无法修改标题编号。"
-              ),
-              { kind: "error" }
-            );
-            return;
-          }
-          const path = getActivePath(ctx);
-          if (!path) {
-            ctx.ui.notice(
-              t(
-                "notice.untitled",
-                "Save or name the document first.",
-                "请先保存或命名文档。"
-              ),
-              { kind: "error" }
-            );
-            return;
-          }
-          const text = ctx.active.text();
-          const settings = resolveSettings(text, globalSettings);
-          const value = settingsToCompactFrontMatterValue(settings);
-          await writeCompactSettings(path, value);
+    async function runRemoveNumbering() {
+      try {
+        if (!hasOpenDocument(ctx)) {
           ctx.ui.notice(
             t(
-              "notice.saved",
-              "Settings saved to front matter.",
-              "设置已保存到 front matter。"
+              "notice.noDocument",
+              "Open a Markdown document first.",
+              "请先打开一个 Markdown 文档。"
             ),
-            { kind: "success" }
+            { kind: "error" }
           );
-          if (settings.auto) scheduleAutoCheck();
-        } catch (error) {
-          reportError(ctx, t, error);
+          return;
         }
+        if (isReadOnlyDocument(ctx)) {
+          ctx.ui.notice(
+            t(
+              "notice.readOnly",
+              "This document is read-only; numbering cannot be changed.",
+              "本文档为只读，无法修改标题编号。"
+            ),
+            { kind: "error" }
+          );
+          return;
+        }
+        const text = ctx.active.text();
+        const headings = ctx.active.headings() || [];
+        const doc = indexText(text);
+        const changes = planRemoveNumbering(doc, headings);
+        if (changes.length > 0) await applyChangesGuarded(changes);
+      } catch (error) {
+        reportError(ctx, t, error);
+      }
+    }
+
+    async function runSaveSettingsToFrontMatter() {
+      try {
+        if (!hasOpenDocument(ctx)) {
+          ctx.ui.notice(
+            t(
+              "notice.noDocument",
+              "Open a Markdown document first.",
+              "请先打开一个 Markdown 文档。"
+            ),
+            { kind: "error" }
+          );
+          return;
+        }
+        if (isReadOnlyDocument(ctx)) {
+          ctx.ui.notice(
+            t(
+              "notice.readOnly",
+              "This document is read-only; numbering cannot be changed.",
+              "本文档为只读，无法修改标题编号。"
+            ),
+            { kind: "error" }
+          );
+          return;
+        }
+        const path = getActivePath(ctx);
+        if (!path) {
+          ctx.ui.notice(
+            t(
+              "notice.untitled",
+              "Save or name the document first.",
+              "请先保存或命名文档。"
+            ),
+            { kind: "error" }
+          );
+          return;
+        }
+        const text = ctx.active.text();
+        const settings = resolveSettings(text, globalSettings);
+        const value = settingsToCompactFrontMatterValue(settings);
+        await writeCompactSettings(path, value);
+        ctx.ui.notice(
+          t(
+            "notice.saved",
+            "Settings saved to front matter.",
+            "设置已保存到 front matter。"
+          ),
+          { kind: "success" }
+        );
+        if (settings.auto) scheduleAutoCheck();
+      } catch (error) {
+        reportError(ctx, t, error);
+      }
+    }
+
+    const commands = [
+      {
+        id: "number-headings-with-options",
+        name: t(
+          "command.numberWithOptions",
+          "Number headings (with options)",
+          "标题编号（带选项）"
+        ),
+        run: () => runNumbering(true),
       },
-    });
+      {
+        id: "number-headings",
+        name: t(
+          "command.number",
+          "Number headings",
+          "标题编号"
+        ),
+        run: () => runNumbering(false),
+      },
+      {
+        id: "remove-number-headings",
+        name: t(
+          "command.remove",
+          "Remove numbering",
+          "移除编号"
+        ),
+        run: runRemoveNumbering,
+      },
+      {
+        id: "save-settings-to-front-matter",
+        name: t(
+          "command.saveSettings",
+          "Save settings to front matter",
+          "设置保存到 front matter"
+        ),
+        run: runSaveSettingsToFrontMatter,
+      },
+    ];
+
+    for (const command of commands) {
+      ctx.ui.command(command);
+      if (typeof ctx.ui.menu === "function") {
+        ctx.ui.menu({
+          label: command.name,
+          when: "editor",
+          run: () => command.run(),
+        });
+      }
+    }
 
     // Automatic numbering ---------------------------------------------------
 
