@@ -124,6 +124,16 @@ function normalizeSettings(raw) {
   };
 }
 
+function settingsEqual(a, b) {
+  const left = normalizeSettings(a);
+  const right = normalizeSettings(b);
+  const keys = Object.keys(DEFAULT_SETTINGS);
+  for (let i = 0; i < keys.length; i++) {
+    if (left[keys[i]] !== right[keys[i]]) return false;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Roman numerals (local implementation, no npm dependency)
 // ---------------------------------------------------------------------------
@@ -1053,11 +1063,12 @@ function combineChanges(changes, text) {
   return out;
 }
 
-function planNumbering(doc, headings, settings) {
+function planNumbering(doc, headings, settings, prefixSettings) {
   const list = Array.isArray(headings) ? headings : [];
+  const recognitionSettings = prefixSettings || settings;
   const supportFlags = createSupportFlagsFromSettings(
-    settings.styleLevel1,
-    settings.styleLevelOther
+    recognitionSettings.styleLevel1,
+    recognitionSettings.styleLevelOther
   );
 
   let previousLevel = 1;
@@ -1418,39 +1429,397 @@ module.exports = {
       }
     }
 
-    async function saveFromDialog(settings, addAuto) {
+    const styleOptions = [
+      ["1", t("settings.style.numeric", "1 (Numbers)", "1（数字）")],
+      ["A", t("settings.style.alphabet", "A (Letters)", "A（字母）")],
+      ["I", t("settings.style.roman", "I (Roman numerals)", "I（罗马数字）")],
+      ["一", t("settings.style.chinese", "一 (Chinese numerals)", "一（中文数字）")],
+    ];
+    const separatorOptions = [
+      ["", t("settings.separator.none", "None (1.1 Title)", "无分隔符（1.1 标题）")],
+      [":", t("settings.separator.colon", "Colon (1.1: Title)", "冒号（1.1: 标题）")],
+      [" :", t("settings.separator.spaceColon", "Space + colon (1.1 : Title)", "空格 + 冒号（1.1 : 标题）")],
+      [".", t("settings.separator.dot", "Dot (1.1. Title)", "点（1.1. 标题）")],
+      [" .", t("settings.separator.spaceDot", "Space + dot (1.1 . Title)", "空格 + 点（1.1 . 标题）")],
+      ["-", t("settings.separator.dash", "Dash (1.1- Title)", "短横线（1.1- 标题）")],
+      [" -", t("settings.separator.spaceDash", "Space + dash (1.1 - Title)", "空格 + 短横线（1.1 - 标题）")],
+      ["—", t("settings.separator.emdash", "Em dash (1.1— Title)", "破折号（1.1— 标题）")],
+      [" —", t("settings.separator.spaceEmdash", "Space + em dash (1.1 — Title)", "空格 + 破折号（1.1 — 标题）")],
+      ["、", t("settings.separator.dunhao", "Ideographic comma (1.1、 Title)", "顿号（1.1、 标题）")],
+      [")", t("settings.separator.paren", "Right parenthesis (1.1) Title)", "右括号（1.1) 标题）")],
+      [" )", t("settings.separator.spaceParen", "Space + right parenthesis (1.1 ) Title)", "空格 + 右括号（1.1 ) 标题）")],
+    ];
+
+    const dialogFields = [
+      {
+        key: "skipTopLevel",
+        kind: "checkbox",
+        label: t(
+          "dialog.row.skipTopLevel",
+          "Skip top heading level",
+          "跳过最高标题级别"
+        ),
+      },
+      {
+        key: "firstLevel",
+        kind: "number",
+        min: 1,
+        max: 6,
+        label: t(
+          "dialog.row.firstLevel",
+          "First heading level",
+          "起始标题级别"
+        ),
+      },
+      {
+        key: "startAt",
+        kind: "text",
+        placeholder: t("dialog.defaultValue", "(default)", "（默认）"),
+        label: t(
+          "dialog.row.startAt",
+          "Start numbering first heading at",
+          "首个标题起始编号"
+        ),
+      },
+      {
+        key: "maxLevel",
+        kind: "number",
+        min: 1,
+        max: 6,
+        label: t(
+          "dialog.row.maxLevel",
+          "Maximum heading level",
+          "最大标题级别"
+        ),
+      },
+      {
+        key: "styleLevel1",
+        kind: "select",
+        options: styleOptions,
+        label: t(
+          "dialog.row.styleLevel1",
+          "Style for level 1 headings",
+          "一级标题样式"
+        ),
+      },
+      {
+        key: "styleLevelOther",
+        kind: "select",
+        options: styleOptions,
+        label: t(
+          "dialog.row.styleLevelOther",
+          "Style for lower level headings (below level 1)",
+          "一级以下标题样式"
+        ),
+      },
+      {
+        key: "separatorLevel1",
+        kind: "select",
+        options: separatorOptions,
+        label: t(
+          "dialog.row.separatorLevel1",
+          "Separator style for level 1 headings",
+          "一级标题分隔符样式"
+        ),
+      },
+      {
+        key: "separatorLevelOther",
+        kind: "select",
+        options: separatorOptions,
+        label: t(
+          "dialog.row.separatorLevelOther",
+          "Separator style for lower level headings (below level 1)",
+          "一级以下标题分隔符样式"
+        ),
+      },
+      {
+        key: "contents",
+        kind: "text",
+        placeholder: t("dialog.noneValue", "(none)", "（无）"),
+        label: t(
+          "dialog.row.contents",
+          "Table of Contents Anchor",
+          "目录锚点"
+        ),
+      },
+      {
+        key: "skipHeadings",
+        kind: "text",
+        placeholder: t("dialog.noneValue", "(none)", "（无）"),
+        label: t(
+          "dialog.row.skipHeadings",
+          "Skip Headings Anchor",
+          "跳过标题锚点"
+        ),
+      },
+    ];
+
+    function createDialogControl(field, value) {
+      let control;
+      if (field.kind === "checkbox") {
+        control = document.createElement("input");
+        control.type = "checkbox";
+        control.checked = value === true;
+        control.className = "nh-dialog-control nh-dialog-checkbox";
+      } else if (field.kind === "select") {
+        control = document.createElement("select");
+        control.className = "nh-dialog-control";
+        const options = field.options || [];
+        for (let i = 0; i < options.length; i++) {
+          const option = document.createElement("option");
+          option.value = options[i][0];
+          option.textContent = options[i][1];
+          control.append(option);
+        }
+        control.value = value == null ? "" : String(value);
+      } else {
+        control = document.createElement("input");
+        control.type = field.kind === "number" ? "number" : "text";
+        control.className = "nh-dialog-control";
+        if (field.kind === "number") {
+          control.min = String(field.min);
+          control.max = String(field.max);
+          control.step = "1";
+        } else if (field.placeholder) {
+          control.placeholder = field.placeholder;
+        }
+        control.value = value == null ? "" : String(value);
+      }
+      control.name = field.key;
+      control.setAttribute("data-setting", field.key);
+      control.setAttribute("aria-label", field.label);
+      return control;
+    }
+
+    function readDialogSettings(controls, baseSettings) {
+      const editedValues = {};
+      for (let i = 0; i < dialogFields.length; i++) {
+        const field = dialogFields[i];
+        const control = controls[field.key];
+        if (!control) {
+          return {
+            error: t(
+              "notice.invalidDialogSettings",
+              "Some settings are invalid. Check the values and try again.",
+              "部分设置无效，请检查后重试。"
+            ),
+          };
+        }
+        if (field.kind === "checkbox") {
+          editedValues[field.key] = control.checked === true;
+        } else if (field.kind === "number") {
+          const raw = String(
+            control.value == null ? "" : control.value
+          ).trim();
+          const num = raw === "" ? NaN : Number(raw);
+          if (!isIntegerLevel(num)) {
+            return {
+              error: t(
+                "notice.invalidLevel",
+                "First and maximum heading levels must be whole numbers from 1 to 6.",
+                "起始标题级别和最大标题级别必须是 1 到 6 的整数。"
+              ),
+            };
+          }
+          editedValues[field.key] = num;
+        } else if (field.kind === "select") {
+          const raw = String(control.value == null ? "" : control.value);
+          if (
+            field.key === "styleLevel1" ||
+            field.key === "styleLevelOther"
+          ) {
+            if (!isValidNumberingStyleString(raw)) {
+              return {
+                error: t(
+                  "notice.invalidStyle",
+                  "Choose a valid heading numbering style.",
+                  "请选择有效的标题编号样式。"
+                ),
+              };
+            }
+          } else if (
+            field.key === "separatorLevel1" ||
+            field.key === "separatorLevelOther"
+          ) {
+            if (!isValidSeparator(raw)) {
+              return {
+                error: t(
+                  "notice.invalidSeparator",
+                  "Choose a valid separator style.",
+                  "请选择有效的分隔符样式。"
+                ),
+              };
+            }
+          } else {
+            return {
+              error: t(
+                "notice.invalidDialogSettings",
+                "Some settings are invalid. Check the values and try again.",
+                "部分设置无效，请检查后重试。"
+              ),
+            };
+          }
+          editedValues[field.key] = raw;
+        } else {
+          const trimmed = String(
+            control.value == null ? "" : control.value
+          ).trim();
+          if (field.key === "startAt") {
+            if (trimmed !== "" && !isValidNumberingValueString(trimmed)) {
+              return {
+                error: t(
+                  "notice.invalidStartAt",
+                  "Start numbering value is invalid. Use numbers, a single capital letter, Roman numerals, or Chinese numerals.",
+                  "起始编号值无效，请使用数字、单个大写字母、罗马数字或中文数字。"
+                ),
+              };
+            }
+          } else if (
+            field.key === "contents" ||
+            field.key === "skipHeadings"
+          ) {
+            if (trimmed !== "" && !isValidBlockIdSetting(trimmed)) {
+              return {
+                error: t(
+                  "notice.invalidAnchor",
+                  "Contents and skip anchors must start with ^ (for example ^toc).",
+                  "目录锚点和跳过锚点必须以 ^ 开头（例如 ^toc）。"
+                ),
+              };
+            }
+          } else {
+            return {
+              error: t(
+                "notice.invalidDialogSettings",
+                "Some settings are invalid. Check the values and try again.",
+                "部分设置无效，请检查后重试。"
+              ),
+            };
+          }
+          editedValues[field.key] = trimmed;
+        }
+      }
+      return {
+        settings: normalizeSettings({ ...baseSettings, ...editedValues }),
+      };
+    }
+
+    function getPriorDialogSettings() {
+      return lastResult && lastResult.settings
+        ? lastResult.settings
+        : DEFAULT_SETTINGS;
+    }
+
+    function notifyUntitled() {
+      ctx.ui.notice(
+        t(
+          "notice.untitled",
+          "Save or name the document first.",
+          "请先保存或命名文档。"
+        ),
+        { kind: "error" }
+      );
+    }
+
+    function notifyReadOnly() {
+      ctx.ui.notice(
+        t(
+          "notice.readOnly",
+          "This document is read-only; numbering cannot be changed.",
+          "本文档为只读，无法修改标题编号。"
+        ),
+        { kind: "error" }
+      );
+    }
+
+    function parseDialogControls(controls, priorSettings) {
+      const parsed = readDialogSettings(controls, priorSettings);
+      if (parsed.error) {
+        ctx.ui.notice(parsed.error, { kind: "warning" });
+        return null;
+      }
+      return parsed.settings;
+    }
+
+    async function persistDialogSettings(
+      path,
+      editedSettings,
+      priorSettings,
+      addAuto
+    ) {
+      const text = ctx.active.text();
+      const headings = ctx.active.headings() || [];
+      const doc = indexText(text);
+      const changes = planNumbering(
+        doc,
+        headings,
+        editedSettings,
+        priorSettings
+      );
+      if (changes.length > 0) await applyChangesGuarded(changes);
+      lastResult = { settings: editedSettings };
+      const toSave = addAuto
+        ? { ...editedSettings, auto: true }
+        : editedSettings;
+      const value = settingsToCompactFrontMatterValue(toSave);
+      await writeCompactSettings(path, value);
+      hideDoneDialog();
+      ctx.ui.notice(
+        addAuto
+          ? t(
+              "notice.savedAuto",
+              "Settings saved to front matter. Automatic numbering is enabled.",
+              "设置已保存到 front matter，并已启用自动编号。"
+            )
+          : t(
+              "notice.saved",
+              "Settings saved to front matter.",
+              "设置已保存到 front matter。"
+            ),
+        { kind: "success" }
+      );
+      if (toSave.auto) scheduleAutoCheck();
+    }
+
+    async function applyFromDialog(controls) {
+      try {
+        const priorSettings = getPriorDialogSettings();
+        const editedSettings = parseDialogControls(controls, priorSettings);
+        if (!editedSettings) return;
+        if (settingsEqual(editedSettings, priorSettings)) {
+          hideDoneDialog();
+          return;
+        }
+        const path = getActivePath(ctx);
+        if (!path) {
+          notifyUntitled();
+          return;
+        }
+        if (isReadOnlyDocument(ctx)) {
+          notifyReadOnly();
+          return;
+        }
+        await persistDialogSettings(path, editedSettings, priorSettings, false);
+      } catch (error) {
+        reportError(ctx, t, error);
+      }
+    }
+
+    async function saveFromDialog(controls, addAuto) {
       try {
         const path = getActivePath(ctx);
         if (!path) {
-          ctx.ui.notice(
-            t(
-              "notice.untitled",
-              "Save or name the document first.",
-              "请先保存或命名文档。"
-            ),
-            { kind: "error" }
-          );
+          notifyUntitled();
           return;
         }
-        const toSave = addAuto ? { ...settings, auto: true } : settings;
-        const value = settingsToCompactFrontMatterValue(toSave);
-        await writeCompactSettings(path, value);
-        hideDoneDialog();
-        ctx.ui.notice(
-          addAuto
-            ? t(
-                "notice.savedAuto",
-                "Settings saved to front matter. Automatic numbering is enabled.",
-                "设置已保存到 front matter，并已启用自动编号。"
-              )
-            : t(
-                "notice.saved",
-                "Settings saved to front matter.",
-                "设置已保存到 front matter。"
-              ),
-          { kind: "success" }
-        );
-        if (toSave.auto) scheduleAutoCheck();
+        if (isReadOnlyDocument(ctx)) {
+          notifyReadOnly();
+          return;
+        }
+        const priorSettings = getPriorDialogSettings();
+        const editedSettings = parseDialogControls(controls, priorSettings);
+        if (!editedSettings) return;
+        await persistDialogSettings(path, editedSettings, priorSettings, addAuto);
       } catch (error) {
         reportError(ctx, t, error);
       }
@@ -1491,107 +1860,26 @@ module.exports = {
       message.className = "nh-dialog-message";
       message.textContent = t(
         "dialog.message",
-        "Successfully updated all heading numbers in the document, using the settings below. Change them in the plugin settings or in the document's front matter.",
-        "已按以下设置更新文档中的全部标题编号。可在插件设置或文档的 front matter 中修改这些设置。"
+        "Successfully updated all heading numbers in the document, using the settings below. Settings edited here are written to this document's front matter and never change the plugin's global settings; clicking No closes the dialog as before when nothing changed, or renumbers this document and saves the edited settings to its front matter when they changed. Clicking Yes renumbers this document and saves the settings to its front matter.",
+        "已按以下设置更新文档中的全部标题编号。在此修改的设置会写入本文档的 front matter，且不会更改插件的全局设置；未修改设置时点击「否」只会关闭对话框，修改后点击「否」会按修改后的设置重新编号本文档并保存到其 front matter；点击「是」会按修改后的设置重新编号本文档并保存到其 front matter。"
       );
       content.append(message);
 
       const summary = document.createElement("div");
       summary.className = "nh-dialog-summary";
+      const dialogControls = {};
 
-      const boolValue = (value) =>
-        value
-          ? t("dialog.value.yes", "Yes", "是")
-          : t("dialog.value.no", "No", "否");
-      const displayOr = (value, key, en, zh) =>
-        value === "" ? t(key, en, zh) : value;
-
-      const rows = [
-        [
-          t("dialog.row.skipTopLevel", "Skip top heading level", "跳过最高标题级别"),
-          boolValue(settings.skipTopLevel),
-        ],
-        [
-          t("dialog.row.firstLevel", "First heading level", "起始标题级别"),
-          String(settings.firstLevel),
-        ],
-        [
-          t(
-            "dialog.row.startAt",
-            "Start numbering first heading at",
-            "首个标题起始编号"
-          ),
-          displayOr(
-            settings.startAt,
-            "dialog.defaultValue",
-            "(default)",
-            "（默认）"
-          ),
-        ],
-        [
-          t("dialog.row.maxLevel", "Maximum heading level", "最大标题级别"),
-          String(settings.maxLevel),
-        ],
-        [
-          t("dialog.row.styleLevel1", "Style for level 1 headings", "一级标题样式"),
-          String(settings.styleLevel1),
-        ],
-        [
-          t(
-            "dialog.row.styleLevelOther",
-            "Style for lower level headings (below level 1)",
-            "一级以下标题样式"
-          ),
-          String(settings.styleLevelOther),
-        ],
-        [
-          t(
-            "dialog.row.separatorLevel1",
-            "Separator style for level 1 headings",
-            "一级标题分隔符样式"
-          ),
-          displayOr(
-            settings.separatorLevel1,
-            "dialog.noneValue",
-            "(none)",
-            "（无）"
-          ),
-        ],
-        [
-          t(
-            "dialog.row.separatorLevelOther",
-            "Separator style for lower level headings (below level 1)",
-            "一级以下标题分隔符样式"
-          ),
-          displayOr(
-            settings.separatorLevelOther,
-            "dialog.noneValue",
-            "(none)",
-            "（无）"
-          ),
-        ],
-        [
-          t(
-            "dialog.row.contents",
-            "Table of Contents Anchor",
-            "目录锚点"
-          ),
-          displayOr(settings.contents, "dialog.noneValue", "(none)", "（无）"),
-        ],
-        [
-          t("dialog.row.skipHeadings", "Skip Headings Anchor", "跳过标题锚点"),
-          displayOr(settings.skipHeadings, "dialog.noneValue", "(none)", "（无）"),
-        ],
-      ];
-
-      for (let i = 0; i < rows.length; i++) {
+      for (let i = 0; i < dialogFields.length; i++) {
+        const field = dialogFields[i];
+        const row = document.createElement("div");
+        row.className = "nh-dialog-row";
         const label = document.createElement("span");
         label.className = "nh-dialog-row-label";
-        label.textContent = rows[i][0];
-        const value = document.createElement("span");
-        value.className = "nh-dialog-row-value";
-        value.textContent = rows[i][1];
-        summary.append(label, value);
+        label.textContent = field.label;
+        const control = createDialogControl(field, settings[field.key]);
+        dialogControls[field.key] = control;
+        row.append(label, control);
+        summary.append(row);
       }
       content.append(summary);
 
@@ -1621,7 +1909,7 @@ module.exports = {
           t("dialog.button.no", "No", "否"),
           "button",
           () => {
-            hideDoneDialog();
+            void applyFromDialog(dialogControls);
           }
         ),
         makeButton(
@@ -1632,7 +1920,7 @@ module.exports = {
           ),
           "button",
           () => {
-            void saveFromDialog(settings, false);
+            void saveFromDialog(dialogControls, false);
           }
         ),
         makeButton(
@@ -1643,7 +1931,7 @@ module.exports = {
           ),
           "button button-primary",
           () => {
-            void saveFromDialog(settings, true);
+            void saveFromDialog(dialogControls, true);
           }
         )
       );
@@ -1712,27 +2000,6 @@ module.exports = {
     }
 
     // Settings schema -------------------------------------------------------
-
-    const styleOptions = [
-      ["1", t("settings.style.numeric", "1 (Numbers)", "1（数字）")],
-      ["A", t("settings.style.alphabet", "A (Letters)", "A（字母）")],
-      ["I", t("settings.style.roman", "I (Roman numerals)", "I（罗马数字）")],
-      ["一", t("settings.style.chinese", "一 (Chinese numerals)", "一（中文数字）")],
-    ];
-    const separatorOptions = [
-      ["", t("settings.separator.none", "None (1.1 Title)", "无分隔符（1.1 标题）")],
-      [":", t("settings.separator.colon", "Colon (1.1: Title)", "冒号（1.1: 标题）")],
-      [" :", t("settings.separator.spaceColon", "Space + colon (1.1 : Title)", "空格 + 冒号（1.1 : 标题）")],
-      [".", t("settings.separator.dot", "Dot (1.1. Title)", "点（1.1. 标题）")],
-      [" .", t("settings.separator.spaceDot", "Space + dot (1.1 . Title)", "空格 + 点（1.1 . 标题）")],
-      ["-", t("settings.separator.dash", "Dash (1.1- Title)", "短横线（1.1- 标题）")],
-      [" -", t("settings.separator.spaceDash", "Space + dash (1.1 - Title)", "空格 + 短横线（1.1 - 标题）")],
-      ["—", t("settings.separator.emdash", "Em dash (1.1— Title)", "破折号（1.1— 标题）")],
-      [" —", t("settings.separator.spaceEmdash", "Space + em dash (1.1 — Title)", "空格 + 破折号（1.1 — 标题）")],
-      ["、", t("settings.separator.dunhao", "Ideographic comma (1.1、 Title)", "顿号（1.1、 标题）")],
-      [")", t("settings.separator.paren", "Right parenthesis (1.1) Title)", "右括号（1.1) 标题）")],
-      [" )", t("settings.separator.spaceParen", "Space + right parenthesis (1.1 ) Title)", "空格 + 右括号（1.1 ) 标题）")],
-    ];
 
     const groupRange = t("settings.group.range", "Heading range", "标题范围");
     const groupStyle = t("settings.group.style", "Numbering style", "编号样式");
@@ -1947,10 +2214,14 @@ module.exports = {
     const dialogCss = `
       .ty-floating.nh-dialog-card {
         position: fixed;
-        top: 56px;
-        right: 16px;
-        width: min(440px, calc(100vw - 32px));
-        max-height: calc(100vh - 88px);
+        top: 50%;
+        left: 50%;
+        right: auto;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+        box-sizing: border-box;
+        width: min(460px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
         display: none;
         flex-direction: column;
         overflow: hidden;
@@ -1980,14 +2251,48 @@ module.exports = {
       }
       .nh-dialog-message { line-height: 1.5; }
       .nh-dialog-summary {
-        display: grid; grid-template-columns: minmax(0, 1fr) auto;
-        gap: var(--mz-space-1, 4px) var(--mz-space-3, 12px);
+        display: flex; flex-direction: column;
+        gap: var(--mz-space-2, 8px);
         padding: var(--mz-space-2, 8px) var(--mz-space-3, 12px);
         border: 1px solid var(--ui-border, var(--background-modifier-border, currentColor));
         border-radius: var(--mz-radius-sm, 6px);
       }
-      .nh-dialog-row-label { color: var(--ui-text-muted, var(--text-muted, inherit)); }
-      .nh-dialog-row-value { text-align: right; word-break: break-word; }
+      .nh-dialog-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(140px, 1.3fr);
+        gap: var(--mz-space-1, 4px) var(--mz-space-3, 12px);
+        align-items: center;
+      }
+      .nh-dialog-row-label {
+        color: var(--ui-text-muted, var(--text-muted, inherit));
+        word-break: break-word;
+      }
+      .nh-dialog-control {
+        font: inherit;
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding: var(--mz-space-1, 4px) var(--mz-space-2, 8px);
+        color: var(--ui-text, var(--text-normal, CanvasText));
+        background: var(--ui-bg, var(--background-primary, Canvas));
+        border: 1px solid var(--ui-border, var(--background-modifier-border, currentColor));
+        border-radius: var(--mz-radius-sm, 6px);
+      }
+      .nh-dialog-control option {
+        color: var(--ui-text, var(--text-normal, CanvasText));
+        background: var(--ui-bg, var(--background-primary, Canvas));
+      }
+      .nh-dialog-control:focus-visible {
+        outline: 2px solid var(--ui-accent, var(--mz-accent, var(--interactive-accent, currentColor)));
+        outline-offset: 1px;
+      }
+      .nh-dialog-checkbox {
+        width: auto;
+        min-width: 0;
+        padding: 0;
+        justify-self: start;
+        accent-color: var(--ui-accent, var(--mz-accent, var(--interactive-accent, currentColor)));
+      }
       .nh-dialog-question { font-weight: 600; line-height: 1.5; }
       .nh-dialog-buttons {
         display: flex; flex-wrap: wrap; gap: var(--mz-space-2, 8px);
